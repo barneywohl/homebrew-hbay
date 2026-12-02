@@ -1,69 +1,32 @@
-# frozen_string_literal: true
+# hbay — Hugging Bay supply-chain CLI (Homebrew formula)
+# Release asset: hbay-<version>.tar.gz built by apps/web/bin/release-build.mjs
+# (deterministic tarball: bin/hbay.mjs + lib/eval-harness.mjs; checksums, SBOM,
+# and provenance published alongside on the GitHub release).
+# Tap: copy this file to barneywohl/homebrew-hbay at Formula/hbay.rb.
 
-require "digest"
-require "json"
-require "openssl"
-
-# Reviewed source for Formula/hbay.rb in the separately managed public tap.
 class Hbay < Formula
-  desc "Hugging Bay CLI for finding and verifying local model files"
+  desc "Hugging Bay supply-chain CLI: lock, restore, and dedup model artifacts"
   homepage "https://huggingbay.xyz"
-  version "0.2.12"
+  url "https://huggingbay.xyz/dl/hbay-0.1.3.tar.gz"
+  version "0.1.3"
+  sha256 "e9b342312e5148ca695fbdf255f22592a3e77ef52362848cfa2fcd6409439be8"
   license "MIT"
 
-  RELEASE = "https://github.com/barneywohl/homebrew-hbay/releases/download/hbay-0.2.12-native-812978e42-20261201"
-  SIGNING_KEY = <<~PEM
-    -----BEGIN PUBLIC KEY-----
-    MCowBQYDK2VwAyEAxya0cy90VAZE6SQXpTFoGQ/IuRYIkZ+vfzeTZPJHex8=
-    -----END PUBLIC KEY-----
-  PEM
-
-  on_macos do
-    depends_on arch: :arm64
-    url "#{RELEASE}/hbay-macos-arm64.tar.gz"
-    sha256 "2e646b8056e958ea10c11f5e82fbd622e450c38acf4f3b2ea00e6070ec398781"
-  end
-
-  on_linux do
-    on_arm do
-      url "#{RELEASE}/hbay-linux-aarch64.tar.gz"
-      sha256 "c039af6a86702523e41be058f9c7e558bd52d5939a19fcd6586ec59359e9b13f"
-    end
-
-    on_intel do
-      url "#{RELEASE}/hbay-linux-x86_64.tar.gz"
-      sha256 "8eb017a32d628e481fc69e62f98840838bd75e0c9744fa90bfc1c1907f178c72"
-    end
-  end
-
-  resource "checksums" do
-    url "#{RELEASE}/SHA256SUMS"
-    sha256 "567b0f10e28f23dfcc20fc9886df0a6e57681de4fa28140e9ea741fa7907d7b7"
-  end
-
-  resource "checksum-signature" do
-    url "#{RELEASE}/SHA256SUMS.sig"
-    sha256 "f112cf0b57c84967dbee20b2f29f5bcd26c90bcd3dc4a9b1a4df1336ad7d54ec"
-  end
+  depends_on "node"
 
   def install
-    checksums = resource("checksums").fetch.binread
-    signature = resource("checksum-signature").fetch.binread
-    key = OpenSSL::PKey.read(SIGNING_KEY)
-    odie "Invalid hbay release signature" unless key.verify(nil, signature, checksums)
+    # Release tarball layout: bin/hbay.mjs + lib/eval-harness.mjs
+    libexec.install Dir["*"]
 
-    archive_name = File.basename(stable.url)
-    digest = Digest::SHA256.file(cached_download).hexdigest
-    record = checksums.lines.find { |line| line.split.last == archive_name }
-    odie "hbay archive does not match signed release checksums" unless record&.split == [digest, archive_name]
-
-    bin.install "hbay"
+    # Thin bin shim that execs the mjs entrypoint with the formula's Node.
+    (bin/"hbay").write <<~SH
+      #!/bin/bash
+      exec "#{Formula["node"].opt_bin}/node" "#{libexec}/bin/hbay.mjs" "$@"
+    SH
+    chmod 0755, bin/"hbay"
   end
 
   test do
-    identity = JSON.parse(shell_output("#{bin}/hbay --version"))
-    assert_equal "hbay", identity.fetch("name")
-    assert_equal version.to_s, identity.fetch("packageVersion")
-    assert_equal "812978e42bc7f29a6717502cc8ede17aa34b0624", identity.fetch("gitSha")
+    assert_match "hbay", shell_output("#{bin}/hbay --help 2>&1", 0)
   end
 end

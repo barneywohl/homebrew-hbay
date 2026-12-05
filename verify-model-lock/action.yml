@@ -1,0 +1,22 @@
+name: Verify a signed hbay model lock
+description: Fetch exact pinned models and verify their signed lock and SHA-256 digests
+inputs:
+  lock:
+    description: Path to the signed hb.lock in the checked-out repository
+    default: hb.lock
+  publisher-jwks:
+    description: Path to trusted publisher JWKS, obtained independently of the lock
+    required: true
+  model-dir:
+    description: Destination directory
+    default: models
+runs:
+  using: composite
+  steps:
+    - name: Install pinned hbay and verify models
+      shell: bash
+      env:
+        HBAY_LOCK: ${{ inputs.lock }}
+        HBAY_PUBLISHER_KEYS: ${{ inputs.publisher-jwks }}
+        HBAY_MODEL_DIR: ${{ inputs.model-dir }}
+      run: bash "$GITHUB_ACTION_PATH/verify.sh"
